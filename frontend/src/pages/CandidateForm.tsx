@@ -13,6 +13,8 @@ export default function CandidateForm({ me, onDone, onCancel }: Props) {
   const [branchId, setBranchId] = useState<number | null>(me.branch_id);
   const [vacancyId, setVacancyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Текст предупреждения «похожий кандидат уже есть» от сервера (409).
+  const [duplicate, setDuplicate] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -28,8 +30,7 @@ export default function CandidateForm({ me, onDone, onCancel }: Props) {
   // Только открытые вакансии выбранного филиала — остальные сервер всё равно отклонит.
   const branchVacancies = vacancies.filter((v) => v.branch_id === branchId && v.status === "open");
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  async function save(confirmDuplicate: boolean) {
     if (!name.trim() || branchId === null) return;
     setBusy(true);
     setError(null);
@@ -39,18 +40,33 @@ export default function CandidateForm({ me, onDone, onCancel }: Props) {
         phone: phone.trim() || null,
         branch_id: branchId,
         vacancy_id: vacancyId,
+        confirm_duplicate: confirmDuplicate,
       });
       haptic("success");
       onDone(c.id);
     } catch (err: unknown) {
       haptic("error");
-      setError(err instanceof ApiError ? err.message : "Не удалось сохранить");
+      if (err instanceof ApiError && err.status === 409) {
+        setDuplicate(err.message);
+      } else {
+        setError(err instanceof ApiError ? err.message : "Не удалось сохранить");
+      }
     } finally {
       setBusy(false);
     }
   }
 
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    save(false);
+  }
+
   const canPickBranch = me.role === "owner" || me.role === "hr_admin";
+  // Любая правка полей снимает предупреждение: сервер проверит дубли заново.
+  const edit = <T,>(setter: (v: T) => void) => (v: T) => {
+    setter(v);
+    setDuplicate(null);
+  };
 
   return (
     <form className="stack" onSubmit={submit}>
@@ -58,12 +74,18 @@ export default function CandidateForm({ me, onDone, onCancel }: Props) {
 
       <label>
         Имя и фамилия
-        <input value={name} maxLength={200} required placeholder="Алишер Каримов" onChange={(e) => setName(e.target.value)} />
+        <input value={name} maxLength={200} required placeholder="Алишер Каримов" onChange={(e) => edit(setName)(e.target.value)} />
       </label>
 
       <label>
         Телефон
-        <input value={phone} maxLength={32} inputMode="tel" placeholder="+998 90 123 45 67" onChange={(e) => setPhone(e.target.value)} />
+        <input
+          value={phone}
+          maxLength={32}
+          inputMode="tel"
+          placeholder="+998 90 123 45 67"
+          onChange={(e) => edit(setPhone)(e.target.value)}
+        />
       </label>
 
       {canPickBranch && (
@@ -72,7 +94,7 @@ export default function CandidateForm({ me, onDone, onCancel }: Props) {
           <select
             value={branchId ?? ""}
             onChange={(e) => {
-              setBranchId(Number(e.target.value));
+              edit(setBranchId)(Number(e.target.value));
               setVacancyId(null);
             }}
           >
@@ -92,9 +114,18 @@ export default function CandidateForm({ me, onDone, onCancel }: Props) {
       {branchId === null && <p className="error">Сначала нужен хотя бы один филиал</p>}
       {error && <p className="error">{error}</p>}
 
-      <button className="btn" type="submit" disabled={busy || !name.trim() || branchId === null}>
-        {busy ? "Сохранение…" : "Сохранить"}
-      </button>
+      {duplicate ? (
+        <div className="stack">
+          <p className="error">{duplicate}</p>
+          <button className="btn" type="button" disabled={busy} onClick={() => save(true)}>
+            {busy ? "Сохранение…" : "Всё равно сохранить"}
+          </button>
+        </div>
+      ) : (
+        <button className="btn" type="submit" disabled={busy || !name.trim() || branchId === null}>
+          {busy ? "Сохранение…" : "Сохранить"}
+        </button>
+      )}
       <button className="btn ghost" type="button" onClick={onCancel}>Отмена</button>
     </form>
   );

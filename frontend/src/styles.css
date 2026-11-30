@@ -32,6 +32,8 @@ h2 { font-size: 15px; margin: 16px 0 4px; color: var(--hint); font-weight: 500; 
 .grow { flex: 1; min-width: 0; }
 .stack { display: flex; flex-direction: column; gap: 10px; }
 .panel { margin: 12px 0; }
+.pre-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+.search { margin-top: 12px; }
 
 .btn {
   border: 0; border-radius: 10px; padding: 12px 16px;
@@ -69,9 +71,13 @@ h2 { font-size: 15px; margin: 16px 0 4px; color: var(--hint); font-weight: 500; 
 .stat { display: flex; flex-direction: column; gap: 4px; border-radius: 12px; padding: 14px; background: var(--bg2); }
 .stat-value { font-size: 28px; font-weight: 700; line-height: 1; }
 
+/* Полоса воронки на экране «Отчёты». */
+.bar { height: 6px; border-radius: 999px; background: var(--bg); overflow: hidden; }
+.bar-fill { height: 100%; border-radius: 999px; background: var(--accent); }
+
 .details { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 16px 0; }
 .details dt { color: var(--hint); }
-.details dd { margin: 0; }
+.details dd { margin: 0; min-width: 0; }
 .details a { color: var(--accent); }
 
 label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--hint); }
@@ -83,7 +89,7 @@ input, select, textarea {
 }
 textarea { min-height: 80px; resize: vertical; }
 
-/* Вкладок шесть: на узком экране панель прокручивается, а не сжимает подписи. */
+/* Вкладок много: на узком экране панель прокручивается, а не сжимает подписи. */
 .tabs {
   position: fixed; left: 0; right: 0; bottom: 0;
   display: grid; grid-auto-flow: column; grid-auto-columns: minmax(78px, 1fr);

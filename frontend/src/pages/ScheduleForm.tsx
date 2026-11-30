@@ -1,17 +1,15 @@
 import { useState } from "react";
 import { api, errorText } from "../api";
 import { useLoad } from "../hooks/useLoad";
-import { ROLE_LABELS, canWrite } from "../types";
+import { ROLE_LABELS, canWrite, tashkentInputToIso } from "../types";
 
 type Props = { onDone: () => void; onCancel: () => void };
 
 const DURATIONS = [15, 30, 45, 60, 90];
-// Время вводится по Ташкенту (UTC+5, без перехода на летнее время), независимо от часового пояса телефона.
-const toIso = (local: string) => new Date(`${local}:00+05:00`).toISOString();
 
-/** Форма назначения интервью. */
+/** Форма назначения интервью. Время вводится по Ташкенту. */
 export default function ScheduleForm({ onDone, onCancel }: Props) {
-  const candidates = useLoad(() => api.candidates(""), "Не удалось загрузить кандидатов");
+  const candidates = useLoad(() => api.candidates(), "Не удалось загрузить кандидатов");
   const employees = useLoad(api.employees, "Не удалось загрузить сотрудников");
   const [candidateId, setCandidateId] = useState("");
   const [interviewerId, setInterviewerId] = useState("");
@@ -31,7 +29,7 @@ export default function ScheduleForm({ onDone, onCancel }: Props) {
     api.createInterview({
       candidate_id: Number(candidateId),
       interviewer_id: Number(interviewerId),
-      starts_at: toIso(when),
+      starts_at: tashkentInputToIso(when),
       duration_min: duration,
       format,
     })

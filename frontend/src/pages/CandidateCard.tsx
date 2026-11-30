@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../api";
+import CandidateEdit from "../components/CandidateEdit";
 import ReminderBlock from "../components/ReminderBlock";
+import StageHistory from "../components/StageHistory";
 import { haptic } from "../telegram";
 import { canWrite, STAGE_LABELS, TRANSITIONS, type Candidate, type Me, type Stage } from "../types";
 
@@ -10,8 +12,11 @@ export default function CandidateCard({ id, me, onBack }: Props) {
   const [cand, setCand] = useState<Candidate | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  // Увеличивается после смены этапа, чтобы история перезагрузилась.
+  const [historyVersion, setHistoryVersion] = useState(0);
 
   const load = () =>
     api.candidate(id)
@@ -31,12 +36,16 @@ export default function CandidateCard({ id, me, onBack }: Props) {
       setCand(await api.moveStage(cand.id, stage, stage === "rejected" ? reason.trim() : ""));
       setRejecting(false);
       setReason("");
+      setHistoryVersion((v) => v + 1);
       haptic("success");
     } catch (e: unknown) {
       haptic("error");
       setError(e instanceof ApiError ? e.message : "Не удалось сменить этап");
       // Этап мог изменить другой сотрудник — показываем актуальное состояние.
-      if (e instanceof ApiError && e.status === 409) await load();
+      if (e instanceof ApiError && e.status === 409) {
+        await load();
+        setHistoryVersion((v) => v + 1);
+      }
     } finally {
       setBusy(false);
     }
@@ -51,16 +60,41 @@ export default function CandidateCard({ id, me, onBack }: Props) {
     );
   }
 
-  const next = canWrite(me.role) ? TRANSITIONS[cand.stage] : [];
+  if (editing) {
+    return (
+      <CandidateEdit
+        cand={cand}
+        onSaved={(updated) => {
+          setCand(updated);
+          setEditing(false);
+        }}
+        onCancel={() => setEditing(false)}
+      />
+    );
+  }
+
+  const writable = canWrite(me.role);
+  const next = writable ? TRANSITIONS[cand.stage] : [];
 
   return (
     <section>
-      <h1>{cand.full_name}</h1>
+      <header className="row between">
+        <h1 className="grow">{cand.full_name}</h1>
+        {writable && <button className="btn ghost" onClick={() => setEditing(true)}>Изменить</button>}
+      </header>
       <span className={`badge stage-${cand.stage}`}>{STAGE_LABELS[cand.stage]}</span>
 
       <dl className="details">
         <dt>Телефон</dt>
         <dd>{cand.phone ? <a href={`tel:${cand.phone}`}>{cand.phone}</a> : "—"}</dd>
+        <dt>Ответственный</dt>
+        <dd>{cand.assignee_name || (cand.assignee_id ? `Сотрудник ${cand.assignee_id}` : "—")}</dd>
+        {cand.notes && (
+          <>
+            <dt>Заметки</dt>
+            <dd className="pre-wrap">{cand.notes}</dd>
+          </>
+        )}
       </dl>
 
       {/* По принятым и отказникам сервер напоминания не шлёт, поэтому и ставить их незачем. */}
@@ -100,7 +134,9 @@ export default function CandidateCard({ id, me, onBack }: Props) {
         </div>
       )}
 
-      {next.length === 0 && canWrite(me.role) && <p className="muted">Этап завершён, дальнейших шагов нет</p>}
+      {next.length === 0 && writable && <p className="muted">Этап завершён, дальнейших шагов нет</p>}
+
+      <StageHistory candidateId={cand.id} version={historyVersion} />
     </section>
   );
 }

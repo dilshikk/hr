@@ -1,4 +1,7 @@
-import type { Branch, Candidate, Employee, Interview, InterviewListItem, Me, Stage, Vacancy } from "./types";
+import type {
+  Assignee, Branch, Candidate, CandidateEvent, Employee, Interview, InterviewListItem, Me, Stage, Vacancy,
+} from "./types";
+import { reportQuery, type ReportFilter } from "./reports";
 
 const BASE = "/api/v1";
 
@@ -11,23 +14,44 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+/** Вытаскивает понятное сообщение из ответа FastAPI (detail строкой или списком ошибок валидации). */
+function detailMessage(body: unknown): string | null {
+  if (!body || typeof body !== "object" || !("detail" in body)) return null;
+  const { detail } = body;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail) && detail[0] && typeof detail[0] === "object" && "msg" in detail[0]) {
+    const msg = detail[0].msg;
+    // Pydantic добавляет префикс «Value error, » к нашим сообщениям.
+    if (typeof msg === "string") return msg.replace(/^Value error, /, "");
+  }
+  return null;
+}
+
+async function send(path: string, init: RequestInit = {}): Promise<Response> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(BASE + path, { ...init, headers });
   if (!res.ok) {
     let message = "Что-то пошло не так. Попробуйте ещё раз";
     try {
-      const body: unknown = await res.json();
-      if (body && typeof body === "object" && "detail" in body && typeof body.detail === "string") {
-        message = body.detail;
-      }
+      message = detailMessage(await res.json()) ?? message;
     } catch {
       /* тело не JSON — оставляем общее сообщение */
     }
     throw new ApiError(res.status, message);
   }
+  return res;
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await send(path, init);
   return res.json() as Promise<T>;
+}
+
+/** Имя файла из Content-Disposition: attachment; filename="...". */
+function fileName(res: Response, fallback: string): string {
+  const match = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "");
+  return match?.[1] ?? fallback;
 }
 
 export const errorText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
@@ -56,6 +80,7 @@ export async function login(initData: string): Promise<LoginResult> {
 }
 
 const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
+const patch = (body: unknown): RequestInit => ({ method: "PATCH", body: JSON.stringify(body) });
 
 export const twofa = {
   setup: (challenge: string) => request<{ secret: string; uri: string }>("/auth/2fa/setup", post({ challenge })),
@@ -78,6 +103,20 @@ export type Dashboard = {
   hired: number;
   open_vacancies: number;
   by_stage: Record<Stage, number>;
+};
+
+/** Ответ GET /reports/summary (backend/app/schemas/report.py). */
+export type ReportSummary = {
+  date_from: string;
+  date_to: string;
+  branch_id: number | null;
+  created: number;
+  reached: Record<Stage, number>;
+  current: Record<Stage, number>;
+  conversions: { from_stage: Stage; to_stage: Stage; rate: number | null }[];
+  hired_in_period: number;
+  median_days_to_hire: number | null;
+  rejection_reasons: { reason: string; count: number }[];
 };
 
 export type AuditEntry = {
@@ -113,9 +152,41 @@ export type NewScheduledInterview = {
   format: "offline" | "online";
 };
 
+export type NewCandidate = {
+  full_name: string;
+  phone: string | null;
+  branch_id: number;
+  vacancy_id: number | null;
+  /** true — сохранить, даже если сервер нашёл кандидата с тем же телефоном (ответ 409). */
+  confirm_duplicate?: boolean;
+};
+
+/** Частичное изменение карточки. null для phone, vacancy_id, assignee_id очищает поле. */
+export type CandidatePatch = Partial<{
+  full_name: string;
+  phone: string | null;
+  vacancy_id: number | null;
+  assignee_id: number | null;
+  notes: string;
+}>;
+
+export type CandidateFilter = { stage?: Stage | ""; q?: string };
+
+function candidatesQuery({ stage, q }: CandidateFilter): string {
+  const params = new URLSearchParams({ limit: "100" });
+  if (stage) params.set("stage", stage);
+  if (q?.trim()) params.set("q", q.trim());
+  return params.toString();
+}
+
 export const api = {
   me: () => request<Me>("/me"),
   dashboard: () => request<Dashboard>("/dashboard/summary"),
+  reportSummary: (filter: ReportFilter) => request<ReportSummary>(`/reports/summary?${reportQuery(filter)}`),
+  async reportCsv(filter: ReportFilter): Promise<{ blob: Blob; name: string }> {
+    const res = await send(`/reports/candidates.csv?${reportQuery(filter)}`);
+    return { blob: await res.blob(), name: fileName(res, `candidates_${filter.from}_${filter.to}.csv`) };
+  },
   audit: (action: string, offset: number, limit: number) =>
     request<AuditEntry[]>(
       `/audit?limit=${limit}&offset=${offset}${action ? `&action=${encodeURIComponent(action)}` : ""}`,
@@ -125,11 +196,12 @@ export const api = {
   cancelInterview: (id: number) => request<ScheduledInterview>(`/schedule/${id}/cancel`, { method: "POST" }),
   scoreInterview: (id: number, score: number, comment: string) =>
     request<ScheduledInterview>(`/schedule/${id}/score`, post({ score, comment })),
-  candidates: (stage: Stage | "") =>
-    request<Candidate[]>(`/candidates?limit=100${stage ? `&stage=${stage}` : ""}`),
+  candidates: (filter: CandidateFilter = {}) => request<Candidate[]>(`/candidates?${candidatesQuery(filter)}`),
   candidate: (id: number) => request<Candidate>(`/candidates/${id}`),
-  createCandidate: (body: { full_name: string; phone: string | null; branch_id: number; vacancy_id: number | null }) =>
-    request<Candidate>("/candidates", post(body)),
+  createCandidate: (body: NewCandidate) => request<Candidate>("/candidates", post(body)),
+  updateCandidate: (id: number, body: CandidatePatch) => request<Candidate>(`/candidates/${id}`, patch(body)),
+  candidateEvents: (id: number) => request<CandidateEvent[]>(`/candidates/${id}/events`),
+  candidateAssignees: (id: number) => request<Assignee[]>(`/candidates/${id}/assignees`),
   moveStage: (id: number, stage: Stage, reason: string) =>
     request<Candidate>(`/candidates/${id}/stage`, post({ stage, reason })),
   /** nextContactAt = null снимает напоминание. */
@@ -143,7 +215,7 @@ export const api = {
   createBranch: (name: string) => request<Branch>("/branches", post({ name })),
   employees: () => request<Employee[]>("/employees?limit=100"),
   updateEmployee: (id: number, body: { role?: string; branch_id?: number; is_active?: boolean }) =>
-    request<Employee>(`/employees/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+    request<Employee>(`/employees/${id}`, patch(body)),
   resetEmployeeTwoFactor: (id: number) => request<Employee>(`/employees/${id}/reset-2fa`, { method: "POST" }),
   interviews: () => request<InterviewListItem[]>("/interviews?limit=100"),
   interview: (id: number) => request<Interview>(`/interviews/${id}`),

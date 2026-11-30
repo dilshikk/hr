@@ -9,9 +9,25 @@ export type Candidate = {
   branch_id: number;
   vacancy_id: number | null;
   stage: Stage;
+  assignee_id: number | null;
+  /** Есть только в карточке (GET /candidates/{id}), в списке не приходит. */
+  assignee_name?: string | null;
+  notes: string;
   next_contact_at: string | null;
   next_contact_note: string;
 };
+
+export type CandidateEvent = {
+  id: number;
+  from_stage: Stage;
+  to_stage: Stage;
+  reason: string;
+  actor_id: number | null;
+  actor_name: string | null;
+  created_at: string;
+};
+
+export type Assignee = { id: number; full_name: string; role: string };
 
 export type Vacancy = { id: number; title: string; branch_id: number; status: string };
 export type Branch = { id: number; name: string };
