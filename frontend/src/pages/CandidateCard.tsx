@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../api";
 import CandidateEdit from "../components/CandidateEdit";
+import DocumentsBlock from "../components/DocumentsBlock";
 import ReminderBlock from "../components/ReminderBlock";
 import StageHistory from "../components/StageHistory";
 import { haptic } from "../telegram";
@@ -135,6 +136,8 @@ export default function CandidateCard({ id, me, onBack }: Props) {
       )}
 
       {next.length === 0 && writable && <p className="muted">Этап завершён, дальнейших шагов нет</p>}
+
+      <DocumentsBlock candidateId={cand.id} writable={writable} />
 
       <StageHistory candidateId={cand.id} version={historyVersion} />
     </section>

@@ -27,6 +27,18 @@ export type CandidateEvent = {
   created_at: string;
 };
 
+/** Ответ GET /candidates/{id}/documents (backend/app/schemas/document.py). */
+export type CandidateDocument = {
+  id: number;
+  filename: string;
+  content_type: string;
+  size_bytes: number;
+  sha256: string;
+  uploaded_by: number | null;
+  uploaded_by_name: string | null;
+  created_at: string;
+};
+
 export type Assignee = { id: number; full_name: string; role: string };
 
 export type Vacancy = { id: number; title: string; branch_id: number; status: string };
