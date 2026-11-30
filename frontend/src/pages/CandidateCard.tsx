@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../api";
+import ReminderBlock from "../components/ReminderBlock";
 import { haptic } from "../telegram";
 import { canWrite, STAGE_LABELS, TRANSITIONS, type Candidate, type Me, type Stage } from "../types";
 
@@ -61,6 +62,9 @@ export default function CandidateCard({ id, me, onBack }: Props) {
         <dt>Телефон</dt>
         <dd>{cand.phone ? <a href={`tel:${cand.phone}`}>{cand.phone}</a> : "—"}</dd>
       </dl>
+
+      {/* По принятым и отказникам сервер напоминания не шлёт, поэтому и ставить их незачем. */}
+      <ReminderBlock cand={cand} editable={next.length > 0} onSaved={setCand} />
 
       {error && <p className="error">{error}</p>}
 
