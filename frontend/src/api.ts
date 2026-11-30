@@ -1,6 +1,7 @@
 import type {
   Assignee, Branch, Candidate, CandidateEvent, Employee, Interview, InterviewListItem, Me, Stage, Vacancy,
 } from "./types";
+import { reportQuery, type ReportFilter } from "./reports";
 
 const BASE = "/api/v1";
 
@@ -26,7 +27,7 @@ function detailMessage(body: unknown): string | null {
   return null;
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function send(path: string, init: RequestInit = {}): Promise<Response> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(BASE + path, { ...init, headers });
@@ -39,7 +40,18 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     }
     throw new ApiError(res.status, message);
   }
+  return res;
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await send(path, init);
   return res.json() as Promise<T>;
+}
+
+/** Имя файла из Content-Disposition: attachment; filename="...". */
+function fileName(res: Response, fallback: string): string {
+  const match = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "");
+  return match?.[1] ?? fallback;
 }
 
 export const errorText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
@@ -91,6 +103,20 @@ export type Dashboard = {
   hired: number;
   open_vacancies: number;
   by_stage: Record<Stage, number>;
+};
+
+/** Ответ GET /reports/summary (backend/app/schemas/report.py). */
+export type ReportSummary = {
+  date_from: string;
+  date_to: string;
+  branch_id: number | null;
+  created: number;
+  reached: Record<Stage, number>;
+  current: Record<Stage, number>;
+  conversions: { from_stage: Stage; to_stage: Stage; rate: number | null }[];
+  hired_in_period: number;
+  median_days_to_hire: number | null;
+  rejection_reasons: { reason: string; count: number }[];
 };
 
 export type AuditEntry = {
@@ -156,6 +182,11 @@ function candidatesQuery({ stage, q }: CandidateFilter): string {
 export const api = {
   me: () => request<Me>("/me"),
   dashboard: () => request<Dashboard>("/dashboard/summary"),
+  reportSummary: (filter: ReportFilter) => request<ReportSummary>(`/reports/summary?${reportQuery(filter)}`),
+  async reportCsv(filter: ReportFilter): Promise<{ blob: Blob; name: string }> {
+    const res = await send(`/reports/candidates.csv?${reportQuery(filter)}`);
+    return { blob: await res.blob(), name: fileName(res, `candidates_${filter.from}_${filter.to}.csv`) };
+  },
   audit: (action: string, offset: number, limit: number) =>
     request<AuditEntry[]>(
       `/audit?limit=${limit}&offset=${offset}${action ? `&action=${encodeURIComponent(action)}` : ""}`,

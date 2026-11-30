@@ -9,6 +9,7 @@ import CandidateCard from "./pages/CandidateCard";
 import CandidateForm from "./pages/CandidateForm";
 import Schedule from "./pages/Schedule";
 import VacancyList from "./pages/VacancyList";
+import Reports from "./pages/Reports";
 import EmployeeList from "./pages/EmployeeList";
 import BranchList from "./pages/BranchList";
 import InterviewList from "./pages/InterviewList";
@@ -103,6 +104,7 @@ export default function App() {
         {manager && tab === "schedule" && <Schedule />}
         {manager && tab === "interviews" && <InterviewList />}
         {manager && tab === "vacancies" && <VacancyList />}
+        {manager && tab === "reports" && <Reports me={me} />}
         {manager && tab === "employees" && <EmployeeList me={me} />}
         {manager && tab === "branches" && <BranchList me={me} />}
         {manager && tab === "audit" && <AuditLog />}
