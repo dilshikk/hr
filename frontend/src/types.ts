@@ -9,6 +9,8 @@ export type Candidate = {
   branch_id: number;
   vacancy_id: number | null;
   stage: Stage;
+  next_contact_at: string | null;
+  next_contact_note: string;
 };
 
 export type Vacancy = { id: number; title: string; branch_id: number; status: string };
@@ -94,4 +96,18 @@ export function canEditEmployee(me: Me, target: Employee): boolean {
 /** Сброс 2FA: только Owner, только другому сотруднику с обязательной 2FA (как can_reset_2fa на сервере). */
 export function canResetTwoFactor(me: Me, target: Employee): boolean {
   return isOwner(me.role) && me.id !== target.id && isManager(target.role);
+}
+
+// Время в интерфейсе всегда по Ташкенту (UTC+5, без перехода на летнее время),
+// независимо от часового пояса телефона.
+const TASHKENT_OFFSET_MS = 5 * 60 * 60 * 1000;
+
+/** Значение поля datetime-local («2026-12-01T14:00») по Ташкенту -> ISO в UTC. */
+export const tashkentInputToIso = (local: string) => new Date(`${local}:00+05:00`).toISOString();
+
+/** ISO-время -> «01.12.2026 14:00» по Ташкенту. */
+export function formatTashkent(iso: string): string {
+  const d = new Date(new Date(iso).getTime() + TASHKENT_OFFSET_MS);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(d.getUTCDate())}.${pad(d.getUTCMonth() + 1)}.${d.getUTCFullYear()} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
 }
