@@ -6,7 +6,7 @@ from app.api.deps import require
 from app.core.database import get_session
 from app.core.permissions import ALL_BRANCHES, Perm, Role, can_access_branch
 from app.models import AuditLog, Candidate, PipelineEvent, User, Vacancy
-from app.schemas.candidate import CandidateIn, CandidateOut, StageIn
+from app.schemas.candidate import CandidateIn, CandidateOut, ReminderIn, StageIn
 from app.services.notifications import new_candidate_text, notify_branch, stage_changed_text
 from app.services.pipeline import InvalidTransition, check_transition
 from app.services.vacancy import VacancyStatus
@@ -112,4 +112,26 @@ async def move_stage(
     await db.refresh(cand)
     text = stage_changed_text(cand.full_name, old_stage, new_stage.value, body.reason)
     background.add_task(notify_branch, cand.branch_id, text, user.id)
+    return cand
+
+
+@router.post("/{candidate_id}/reminder", response_model=CandidateOut)
+async def set_reminder(
+    candidate_id: int,
+    body: ReminderIn,
+    user: User = Depends(require(Perm.WRITE_CANDIDATES)),
+    db: AsyncSession = Depends(get_session),
+) -> Candidate:
+    """Ставит или снимает напоминание «связаться с кандидатом»."""
+    cand = await _get_allowed(db, user, candidate_id)
+    cand.next_contact_at = body.next_contact_at
+    cand.next_contact_note = body.note.strip() if body.next_contact_at else ""
+    # Новая дата - новое напоминание, даже если по старой уже отправили.
+    cand.reminder_sent = False
+    db.add(AuditLog(
+        actor_id=user.id, action="candidate.reminder",
+        target=f"{cand.id} {body.next_contact_at.isoformat() if body.next_contact_at else 'off'}"[:64],
+    ))
+    await db.commit()
+    await db.refresh(cand)
     return cand

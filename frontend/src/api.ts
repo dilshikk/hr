@@ -132,6 +132,9 @@ export const api = {
     request<Candidate>("/candidates", post(body)),
   moveStage: (id: number, stage: Stage, reason: string) =>
     request<Candidate>(`/candidates/${id}/stage`, post({ stage, reason })),
+  /** nextContactAt = null снимает напоминание. */
+  setReminder: (id: number, nextContactAt: string | null, note: string) =>
+    request<Candidate>(`/candidates/${id}/reminder`, post({ next_contact_at: nextContactAt, note })),
   vacancies: () => request<Vacancy[]>("/vacancies?limit=100"),
   createVacancy: (body: { title: string; branch_id: number; description: string }) =>
     request<Vacancy>("/vacancies", post(body)),
