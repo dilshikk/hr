@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, errorText, type ReportSummary } from "../api";
+import { saveFile } from "../files";
 import { useLoad } from "../hooks/useLoad";
 import { haptic } from "../telegram";
 import { STAGE_LABELS, isManager, type Me, type Stage } from "../types";
@@ -23,18 +24,6 @@ type Load =
   | { status: "loading" }
   | { status: "error"; message: string }
   | { status: "ok"; data: ReportSummary };
-
-/** Сохраняет файл из памяти: создаём временную ссылку и «нажимаем» на неё. */
-function saveFile(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 /** Отчёты: воронка за период, конверсия, наймы, причины отказа и выгрузка в CSV. */
 export default function Reports({ me }: { me: Me }) {

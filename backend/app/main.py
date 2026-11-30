@@ -15,6 +15,7 @@ from app.api.v1 import (
     branches,
     candidates,
     dashboard,
+    documents,
     employees,
     interviews,
     reports,
@@ -50,12 +51,13 @@ app = FastAPI(title="MADO HR Platform", docs_url=None, redoc_url=None, lifespan=
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_settings().origins,  # только свой домен Mini App
-    allow_methods=["GET", "POST", "PATCH"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
 )
 
 for module in (
-    auth, candidates, vacancies, interviews, employees, branches, admin, reports, dashboard, audit, schedule,
+    auth, candidates, documents, vacancies, interviews, employees, branches, admin, reports, dashboard, audit,
+    schedule,
 ):
     app.include_router(module.router)
 

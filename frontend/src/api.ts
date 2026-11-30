@@ -1,5 +1,6 @@
 import type {
-  Assignee, Branch, Candidate, CandidateEvent, Employee, Interview, InterviewListItem, Me, Stage, Vacancy,
+  Assignee, Branch, Candidate, CandidateDocument, CandidateEvent, Employee, Interview, InterviewListItem, Me, Stage,
+  Vacancy,
 } from "./types";
 import { reportQuery, type ReportFilter } from "./reports";
 
@@ -27,12 +28,19 @@ function detailMessage(body: unknown): string | null {
   return null;
 }
 
+/** Ответы, которые отдаёт nginx, а не API, приходят без JSON. */
+const STATUS_MESSAGES: Record<number, string> = {
+  413: "Файл слишком большой",
+};
+
 async function send(path: string, init: RequestInit = {}): Promise<Response> {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const headers: Record<string, string> = {};
+  // Для FormData браузер сам ставит multipart/form-data с boundary.
+  if (!(init.body instanceof FormData)) headers["Content-Type"] = "application/json";
   if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(BASE + path, { ...init, headers });
   if (!res.ok) {
-    let message = "Что-то пошло не так. Попробуйте ещё раз";
+    let message = STATUS_MESSAGES[res.status] ?? "Что-то пошло не так. Попробуйте ещё раз";
     try {
       message = detailMessage(await res.json()) ?? message;
     } catch {
@@ -179,6 +187,12 @@ function candidatesQuery({ stage, q }: CandidateFilter): string {
   return params.toString();
 }
 
+function uploadBody(file: File): RequestInit {
+  const form = new FormData();
+  form.append("file", file);
+  return { method: "POST", body: form };
+}
+
 export const api = {
   me: () => request<Me>("/me"),
   dashboard: () => request<Dashboard>("/dashboard/summary"),
@@ -207,6 +221,16 @@ export const api = {
   /** nextContactAt = null снимает напоминание. */
   setReminder: (id: number, nextContactAt: string | null, note: string) =>
     request<Candidate>(`/candidates/${id}/reminder`, post({ next_contact_at: nextContactAt, note })),
+  documents: (candidateId: number) => request<CandidateDocument[]>(`/candidates/${candidateId}/documents`),
+  uploadDocument: (candidateId: number, file: File) =>
+    request<CandidateDocument>(`/candidates/${candidateId}/documents`, uploadBody(file)),
+  async downloadDocument(candidateId: number, docId: number): Promise<Blob> {
+    const res = await send(`/candidates/${candidateId}/documents/${docId}`);
+    return res.blob();
+  },
+  async deleteDocument(candidateId: number, docId: number): Promise<void> {
+    await send(`/candidates/${candidateId}/documents/${docId}`, { method: "DELETE" });
+  },
   vacancies: () => request<Vacancy[]>("/vacancies?limit=100"),
   createVacancy: (body: { title: string; branch_id: number; description: string }) =>
     request<Vacancy>("/vacancies", post(body)),
