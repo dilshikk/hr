@@ -54,6 +54,22 @@ def stage_changed_text(full_name: str, from_stage: str, to_stage: str, reason: s
     return f"{text}\nПричина: {reason}" if reason else text
 
 
+async def notify_user(telegram_id: int, text: str) -> bool:
+    """Личное сообщение одному сотруднику (например, «вам назначен кандидат»). Ошибки только логируются."""
+    token = get_settings().bot_token
+    if not token:
+        return False
+    bot = Bot(token)
+    try:
+        await bot.send_message(telegram_id, text)
+        return True
+    except Exception:
+        log.warning("Уведомление для %s не доставлено", telegram_id, exc_info=True)
+        return False
+    finally:
+        await bot.session.close()
+
+
 async def notify_branch(branch_id: int, text: str, exclude_user_id: int | None = None) -> int:
     """Отправляет текст сотрудникам филиала. Возвращает число доставленных.
 
