@@ -3,8 +3,10 @@ import contextlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1 import (
     admin,
@@ -20,6 +22,8 @@ from app.api.v1 import (
     vacancies,
 )
 from app.core.config import get_settings
+from app.core.database import get_session
+from app.core.health import database_ok
 from app.core.logging import setup_logging
 from app.tasks.cleanup import run_cleanup_loop
 
@@ -55,3 +59,11 @@ for module in (
 @app.get("/health/live")
 async def live() -> dict:
     return {"status": "ok"}
+
+
+@app.get("/health/ready")
+async def ready(db: AsyncSession = Depends(get_session)) -> JSONResponse:
+    """Для мониторинга: 503, если база недоступна. Причина пишется только в лог."""
+    if await database_ok(db):
+        return JSONResponse({"status": "ok", "database": "ok"})
+    return JSONResponse({"status": "error", "database": "unavailable"}, status_code=503)

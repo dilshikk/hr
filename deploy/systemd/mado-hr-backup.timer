@@ -1,0 +1,11 @@
+[Unit]
+Description=Ежедневный бэкап MADO HR
+
+[Timer]
+# 03:00 по Ташкенту (UTC+5)
+OnCalendar=*-*-* 22:00:00 UTC
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target
